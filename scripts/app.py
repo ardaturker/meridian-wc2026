@@ -476,6 +476,31 @@ POS_MAP = {"GK":"pp-gk","DEF":"pp-def","MID":"pp-mid","FWD":"pp-fwd"}
 # ─────────────────────────────────────────────────────────────────────────────
 # SIDEBAR
 # ─────────────────────────────────────────────────────────────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
+# ADMIN SESSION STATE
+# ─────────────────────────────────────────────────────────────────────────────
+if "is_admin" not in st.session_state:
+    st.session_state.is_admin = False
+
+def _check_admin(pwd: str) -> bool:
+    try:
+        correct = st.secrets.get("ADMIN_PASSWORD", "")
+    except Exception:
+        correct = ""
+    return bool(correct) and pwd == correct
+
+# Load API key if admin
+if st.session_state.is_admin:
+    try:
+        _k = st.secrets.get("APIFOOTBALL_KEY", "")
+        if _k:
+            os.environ["APIFOOTBALL_KEY"] = _k
+    except Exception:
+        pass
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SIDEBAR
+# ─────────────────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown(
         '<div class="sb-word">MERI<em>DIAN</em></div>'
@@ -483,12 +508,6 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     st.divider()
-
-    _secret_key = st.secrets.get("APIFOOTBALL_KEY", "") if hasattr(st, "secrets") else ""
-    api_key = st.text_input("API-Football Key", value=_secret_key, type="password",
-                             help="Free at api-sports.io — enables squad & injury data")
-    if api_key:
-        os.environ["APIFOOTBALL_KEY"] = api_key
 
     neutral = st.checkbox("Neutral venue", value=True,
                           help="WC2026 matches at US / CA / MX stadiums")
@@ -526,6 +545,31 @@ with st.sidebar:
 </table>
 <p style="font-family:var(--fm);font-size:0.6rem;color:var(--mute);margin-top:0.6rem">Tiebreaker: matchday wins</p>
 """, unsafe_allow_html=True)
+
+    st.divider()
+    if st.session_state.is_admin:
+        st.markdown(
+            '<p style="font-family:var(--fa);font-size:0.62rem;letter-spacing:0.18em;'
+            'color:var(--teal);text-transform:uppercase">'
+            '<i class="fa-solid fa-circle-check" style="margin-right:0.4rem"></i>'
+            'Admin · Live data active</p>',
+            unsafe_allow_html=True,
+        )
+        if st.button("Sign out", key="admin_signout"):
+            st.session_state.is_admin = False
+            os.environ.pop("APIFOOTBALL_KEY", None)
+            st.rerun()
+    else:
+        with st.expander("Admin"):
+            pwd_input = st.text_input("Password", type="password", key="admin_pwd",
+                                      label_visibility="collapsed",
+                                      placeholder="Password")
+            if st.button("Sign in", key="admin_signin"):
+                if _check_admin(pwd_input):
+                    st.session_state.is_admin = True
+                    st.rerun()
+                else:
+                    st.error("Incorrect password")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MODEL LOADING
@@ -875,8 +919,7 @@ for team_name, squad, inj_names, form_str, inj_list in [
 <div class="no-squad">
   <i class="fa-solid fa-user-group"></i>
   <div class="ns-name">{team_name}</div>
-  <div class="ns-msg">Enter an <strong>API-Football key</strong> in the sidebar<br>
-  to load squad lists, lineups, and injury data.</div>
+  <div class="ns-msg">Squad &amp; injury data available<br>in admin mode.</div>
 </div>"""
 
 sheets_html += '</div>'
